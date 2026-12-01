@@ -261,6 +261,12 @@
         <option value="600">600</option>
         <option value="700">700</option>
       </select></label>
+    <label>Frames <select id="frame-count">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4" selected>4</option>
+      </select></label>
     <label>Editing <select id="service"></select></label>
     <label>Lord, I Call <select data-ending="0">
         <option value="separate">Separate ending</option>
@@ -318,7 +324,9 @@
     // Collect every matching descendant as a normal array so the rest of the script can use array methods.
     const all = (selector, root = document) => [...root.querySelectorAll(selector)];
     const art = $('#art').content;
+    const sheets = $('#sheets');
     const service = $('#service');
+    const frameCount = $('#frame-count');
     const frameWeight = $('#frame-weight');
     const statusLine = $('#status');
     // All measurements use the print layout, including while editing on screen.
@@ -401,14 +409,32 @@
       }
       return panel;
     }
-    if (!$('#sheets').children.length) {
-      for (const days of [['Monday', 'Wednesday'], ['Tuesday', 'Thursday']]) {
-        const sheet = document.createElement('section');
-        sheet.className = 'sheet';
-        sheet.append(...days.map(buildPanel));
-        $('#sheets').append(sheet);
+    const frameDays = [['Monday', 'Wednesday'], ['Tuesday', 'Thursday']].flat();
+    function setFrameCount(count) {
+      const currentPanels = all('.panel', sheets);
+      currentPanels.forEach(panel => { panel.hidden = false; });
+      all('.sheet', sheets).forEach(sheet => { sheet.hidden = false; });
+      while (currentPanels.length > count) currentPanels.pop().remove();
+      while (currentPanels.length < count) {
+        const index = currentPanels.length;
+        const sheetIndex = Math.floor(index / 2);
+        let sheet = sheets.children[sheetIndex];
+        if (!sheet) {
+          sheet = document.createElement('section');
+          sheet.className = 'sheet';
+          sheets.append(sheet);
+        }
+        const panel = buildPanel(frameDays[index]);
+        sheet.append(panel);
+        currentPanels.push(panel);
       }
+      all('.sheet', sheets).forEach(sheet => {
+        if (!sheet.children.length) sheet.remove();
+      });
     }
+    const existingFrameCount = all('.panel:not([hidden])', sheets).length;
+    frameCount.value = String(existingFrameCount || Number(frameCount.value));
+    setFrameCount(Number(frameCount.value));
     const legacySuffixes = { 'ˢᵗ': 'st', 'ⁿᵈ': 'nd', 'ʳᵈ': 'rd', 'ᵗʰ': 'th' };
 
     // Find ordinal endings even when their letters cross inline elements, render them as superscripts,
@@ -499,8 +525,22 @@
       if (anchor !== null && focus !== null) selection.setBaseAndExtent(...position(anchor), ...position(focus));
     }
     all('#sheets [contenteditable]').forEach(formatOrdinals);
-    const panels = all('.panel');
-    // Populate the service selector with each panel's visible name and corresponding index.
+    let panels = all('.panel', sheets);
+    // Generate or remove trailing panels to match the selected count.
+    function updateFrameCount() {
+      const selectedIndex = Math.min(service.selectedIndex, Number(frameCount.value) - 1);
+      const previousCount = panels.length;
+      setFrameCount(Number(frameCount.value));
+      panels = all('.panel', sheets);
+      panels.slice(previousCount).forEach(panel => {
+        all('[contenteditable]', panel).forEach(formatOrdinals);
+      });
+      service.replaceChildren(...panels.map((panel, i) => new Option($('.day', panel).textContent, i)));
+      service.selectedIndex = Math.max(0, selectedIndex);
+      syncControls();
+      refresh();
+    }
+    // Populate the service selector with each active panel's visible name and corresponding index.
     service.replaceChildren(...panels.map((panel, i) => new Option($('.day', panel).textContent, i)));
     // Resolve the panel currently chosen in the service selector.
     const selected = () => panels[service.selectedIndex];
@@ -573,6 +613,11 @@
       service.selectedIndex = panels.indexOf(e.target.closest('.panel'));
       syncControls();
     });
+    // Remove excess frames or generate new defaults when the selected count changes.
+    frameCount.onchange = () => {
+      dirty = true;
+      updateFrameCount();
+    };
     // Reformat completed IME composition text and recalculate layout after it is committed.
     $('#sheets').addEventListener('compositionend', e => {
       formatOrdinals(e.target);
@@ -580,7 +625,6 @@
       report();
     });
     let dirty = false;
-    const sheets = $('#sheets');
     const boldButton = $('#bold');
     const fontWeights = [700, 600, 500, 400];
     const caretMarker = '\u2060';
