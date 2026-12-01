@@ -89,8 +89,8 @@
       content: "";
       position: absolute;
       left: 50%;
-      top: .5in;
-      bottom: .5in;
+      top: 0;
+      bottom: 0;
       border-left: 1px dashed #444;
       pointer-events: none
     }
@@ -142,7 +142,6 @@
       margin-right: -.10in;
       position: relative;
       top: 2pt;
-      /* margin-top: .06in; */
     }
 
     .heading {
@@ -253,8 +252,8 @@
     <h1>Evening service guides</h1><button id="save">Save editable copy</button><button id="print">Print guides</button>
   </header>
   <div class="controls" aria-label="Service options">
-    <button type="button" id="bold" title="Bold (Ctrl+B or ⌘B)"
-      aria-keyshortcuts="Control+B Meta+B"><b>Bold</b></button>
+    <button type="button" id="bold" title="Cycle font weight (400, 500, 600, 700; Ctrl+B or ⌘B)"
+      aria-label="Cycle font weight" aria-keyshortcuts="Control+B Meta+B"><b>Bold</b></button>
     <label>Editing <select id="service"></select></label>
     <label>Lord, I Call <select data-ending="0">
         <option value="separate">Separate ending</option>
@@ -307,13 +306,20 @@
   </template>
   <script>
     'use strict';
+    // Find the first matching element under a root, defaulting to the whole document for page-level lookups.
     const $ = (selector, root = document) => root.querySelector(selector);
+    // Collect every matching descendant as a normal array so the rest of the script can use array methods.
     const all = (selector, root = document) => [...root.querySelectorAll(selector)];
     const art = $('#art').content;
     const service = $('#service');
     const statusLine = $('#status');
     // All measurements use the print layout, including while editing on screen.
-    const limits = { preferredPt: 12, minimumPt: 10, maxGapPt: 8, minGapPt: 2, maxLeading: 1.22, minLeading: 1.05 };
+    const limits = {
+      preferredPt: 12, minimumPt: 10,
+      maxGapPt: 8, minGapPt: 2,
+      maxLeading: 1.22, minLeading: 1.05
+    };
+    // Create a text field that users can edit directly and optionally give it a styling class.
     function field(text, kind = '') {
       const element = document.createElement('div');
       element.contentEditable = 'true';
@@ -322,9 +328,11 @@
       return element;
     }
     const binderCue = 'Verse from binder';
+    // Highlight a verse as a rubric only while its text still matches the default binder cue.
     function colorVerse(text) {
       text.classList.toggle('rubric', text.innerText.trim() === binderCue);
     }
+    // Add a new verse row, including its rubric marker, editable verse text and sticheron cue.
     function addVerse(panel) {
       const pair = document.createElement('div');
       pair.className = 'pair rows';
@@ -341,48 +349,67 @@
       $('.verses', panel).append(pair);
       return text;
     }
+    // Populate both ending-mode variants for a service section and mark cue lines for styling.
     function createEnding(section, aposticha) {
-      for (const mode of ['separate', 'combined']) {
+      const cue = aposticha ? 'Sticheron' : '…';
+      const endingCue = aposticha ? 'Sticheron; then “Lord, now lettest…”' : '…';
+      const lines = {
+        separate: [
+          `Glory in the 4th Tone, Glory to the Father…`,
+          cue,
+          'Now and ever, the Stavrotheotokion in the same tone, Now and ever…',
+          endingCue
+        ],
+        combined: ['Glory, Now and ever...', endingCue]
+      };
+      for (const [mode, text] of Object.entries(lines)) {
         const group = document.createElement('div');
-        group.className = 'rows'; group.dataset.mode = mode;
+        group.className = 'rows';
+        group.dataset.mode = mode;
         group.hidden = mode === 'combined';
-        const cue = aposticha ? 'Sticheron' : '…';
-        if (mode === 'separate') {
-          group.append(field('Glory in the ' + (aposticha ? '2nd' : '1st') + ' Tone, Glory to the Father…'), field(cue, 'cue'),
-            field('Now and ever, the Stavrotheotokion in the same tone, Now and ever…'));
-        } else { group.append(field('Glory, Now and ever...')); }
-        group.append(field(aposticha ? 'Sticheron; then “Lord, now lettest…”' : '…', 'cue'));
+        // Turn each line in the selected ending variant into an editable field, styling cue positions.
+        group.append(...text.map((line, index) => field(line, index === 1 || index === 3 ? 'cue' : '')));
         section.append(group);
       }
     }
+    // Build one service panel from the shared template and add its editable content and artwork.
     function buildPanel(day) {
       const panel = document.createElement('article');
       panel.className = 'panel';
       panel.append($('#service-template').content.cloneNode(true));
       $('.frame', panel).prepend($('.border', art).cloneNode());
-      $('.day', panel).textContent = day + ' Evening';
+      $('.day', panel).textContent = `${day} Evening`;
       for (const node of all('.flow *', panel)) {
         if (!node.children.length && node.textContent) node.contentEditable = 'true';
       }
+      // Fill the service's two ending sections, distinguishing the Aposticha section from the first.
       all('.ending', panel).forEach((section, i) => createEnding(section, i === 1));
-      addVerse(panel); addVerse(panel);
+      addVerse(panel);
+      addVerse(panel);
       for (const source of all('.divider', art)) {
-        const img = source.cloneNode(); img.hidden = img.dataset.style === 'bar'; $('.ornaments', panel).append(img);
+        const image = source.cloneNode();
+        image.hidden = image.dataset.style === 'bar';
+        $('.ornaments', panel).append(image);
       }
       return panel;
     }
     if (!$('#sheets').children.length) {
       for (const days of [['Monday', 'Wednesday'], ['Tuesday', 'Thursday']]) {
-        const sheet = document.createElement('section'); sheet.className = 'sheet';
-        sheet.append(...days.map(buildPanel)); $('#sheets').append(sheet);
+        const sheet = document.createElement('section');
+        sheet.className = 'sheet';
+        sheet.append(...days.map(buildPanel));
+        $('#sheets').append(sheet);
       }
     }
     const legacySuffixes = { 'ˢᵗ': 'st', 'ⁿᵈ': 'nd', 'ʳᵈ': 'rd', 'ᵗʰ': 'th' };
 
+    // Find ordinal endings even when their letters cross inline elements, render them as superscripts,
+    // and restore the user's selection after the text nodes have been rearranged.
     function formatOrdinals(field) {
       // Match across inline formatting, but never across a paragraph or line break.
       const nodes = [];
       let text = '';
+      // Flatten text for matching while inserting separators around block-like elements to prevent matches across lines.
       function collect(parent) {
         for (const child of parent.childNodes) {
           if (child.nodeType === Node.TEXT_NODE) {
@@ -412,6 +439,7 @@
         }
       }
 
+      // Determine whether a text node needs conversion or contains outdated superscript formatting.
       function needsUpdate(entry) {
         const { node, spans } = entry;
         if (!node.parentElement.closest('sup.ordinal')) return spans.length > 0;
@@ -421,6 +449,7 @@
       if (!nodes.some(needsUpdate)) return;
 
       const selection = window.getSelection();
+      // Save a selection boundary as a text offset so it can be restored after the DOM is rebuilt.
       function bookmark(node, offset) {
         if (!field.contains(node)) return null;
         const range = document.createRange();
@@ -443,6 +472,7 @@
           suffix.replaceWith(sup);
         }
       }
+      // Convert a saved text offset back to a live DOM boundary in the updated field.
       function position(offset) {
         const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
         while (walker.nextNode()) {
@@ -462,62 +492,99 @@
     }
     all('#sheets [contenteditable]').forEach(formatOrdinals);
     const panels = all('.panel');
+    // Populate the service selector with each panel's visible name and corresponding index.
     service.replaceChildren(...panels.map((panel, i) => new Option($('.day', panel).textContent, i)));
+    // Resolve the panel currently chosen in the service selector.
     const selected = () => panels[service.selectedIndex];
+    // Synchronize ending, divider and verse-removal controls with the selected panel.
     function syncControls() {
       const panel = selected();
+      const endings = all('.ending', panel);
+      // Read the visible ending mode from each section to keep its dropdown in sync.
       all('[data-ending]').forEach((control, i) => {
-        control.value = $('[data-mode]:not([hidden])', all('.ending', panel)[i]).dataset.mode;
+        control.value = $('[data-mode]:not([hidden])', endings[i]).dataset.mode;
       });
       $('#ornament').value = $('.divider:not([hidden])', panel).dataset.style;
       $('#remove').disabled = !$('.pair', panel);
     }
+    // Fit a panel's text into its printable frame by reducing spacing, line height and font size as needed.
     function fit(panel) {
       const frame = $('.frame', panel), flow = $('.flow', panel);
-      const css = frame.style;
-      const set = (name, value, unit) => css.setProperty(name, value + unit);
-      const overflow = () => flow.getBoundingClientRect().bottom -
-        (frame.getBoundingClientRect().bottom - parseFloat(getComputedStyle(frame).paddingBottom));
-      const steps = [['--gap', limits.minGapPt, limits.maxGapPt, 'pt'],
-      ['--leading', limits.minLeading, limits.maxLeading, ''],
-      ['--body-size', limits.minimumPt, limits.preferredPt, 'pt']];
-      for (const [name, , max, unit] of steps) set(name, max, unit);
-      for (const [name, min, max, unit] of steps) {
+      // Set a CSS custom property to a numeric value with its requested unit.
+      const set = (property, value, unit) => frame.style.setProperty(property, `${value}${unit}`);
+      // Measure how far the text extends beyond the usable bottom edge of the frame.
+      const overflow = () => {
+        const contentBottom = flow.getBoundingClientRect().bottom;
+        const frameBottom = frame.getBoundingClientRect().bottom;
+        const paddingBottom = parseFloat(getComputedStyle(frame).paddingBottom);
+        return contentBottom - (frameBottom - paddingBottom);
+      };
+      const dimensions = [
+        ['--gap', limits.minGapPt, limits.maxGapPt, 'pt'],
+        ['--leading', limits.minLeading, limits.maxLeading, ''],
+        ['--body-size', limits.minimumPt, limits.preferredPt, 'pt']
+      ];
+      for (const [property, , max, unit] of dimensions) set(property, max, unit);
+      for (const [property, min, max, unit] of dimensions) {
         if (overflow() < 0.1) break;
-        set(name, min, unit);
+        set(property, min, unit);
         if (overflow() > 0.1) continue;
-        let lo = min, hi = max;
+        let low = min, high = max;
         for (let i = 0; i < 10; i++) {
-          const mid = (lo + hi) / 2; set(name, mid, unit);
-          if (overflow() > 0.1) hi = mid; else lo = mid;
+          const middle = (low + high) / 2;
+          set(property, middle, unit);
+          if (overflow() > 0.1) high = middle;
+          else low = middle;
         }
-        set(name, lo, unit); break;
+        set(property, low, unit);
+        break;
       }
       panel.toggleAttribute('data-overflow', overflow() > 0.5);
     }
+    // Report whether any panels overflow and return whether the content is ready to print.
     function report() {
-      const bad = panels.filter(p => p.hasAttribute('data-overflow'));
-      statusLine.textContent = bad.length ? 'Text exceeds the frame in ' + bad.map(p => $('.day', p).textContent).join(', ') + '. Shorten the text before printing.' : 'Click any text on the sheet to edit it.';
-      return !bad.length;
+      // Identify overflowing panels and include their names in the status message.
+      const overflowing = panels.filter(panel => panel.hasAttribute('data-overflow'));
+      statusLine.textContent = overflowing.length
+        ? `Text exceeds the frame in ${overflowing.map(panel => $('.day', panel).textContent).join(', ')}. Shorten the text before printing.`
+        : 'Click any text on the sheet to edit it.';
+      return overflowing.length === 0;
     }
-    function refresh() { panels.forEach(fit); return report(); }
-    service.onchange = () => { syncControls(); selected().scrollIntoView({ block: 'nearest' }); };
+    // Refit every panel, refresh the status line and report whether all content fits.
+    function refresh() {
+      panels.forEach(fit);
+      return report();
+    }
+    // Refresh dependent controls and bring the chosen panel into view when the service changes.
+    service.onchange = () => {
+      syncControls();
+      selected().scrollIntoView({ block: 'nearest' });
+    };
+    // Update the service selector and toolbar when the user focuses text in a panel.
     $('#sheets').addEventListener('focusin', e => {
-      service.selectedIndex = panels.indexOf(e.target.closest('.panel')); syncControls();
+      service.selectedIndex = panels.indexOf(e.target.closest('.panel'));
+      syncControls();
     });
+    // Reformat completed IME composition text and recalculate layout after it is committed.
     $('#sheets').addEventListener('compositionend', e => {
       formatOrdinals(e.target);
-      fit(e.target.closest('.panel')); report();
+      fit(e.target.closest('.panel'));
+      report();
     });
     let dirty = false;
     const sheets = $('#sheets');
     const boldButton = $('#bold');
+    const fontWeights = [700, 600, 500, 400];
+    const caretMarker = '\u2060';
+    let fontWeightIndex = -1;
     let lastTextRange = null;
+    // Find the editable field containing a DOM node and reject nodes outside the service sheets.
     function editableAt(node) {
       const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
       const field = element?.closest('[contenteditable="true"]');
       return field && sheets.contains(field) ? field : null;
     }
+    // Return the current selection only when both of its boundaries belong to the same editable field.
     function guideRange() {
       const selection = window.getSelection();
       if (!selection.rangeCount) return null;
@@ -525,79 +592,194 @@
       const field = editableAt(range.startContainer);
       return field && field.contains(range.endContainer) ? range : null;
     }
+    // Remove prior cycle-generated weight wrappers from selected content so the new weight can replace them.
+    function clearCycleWeights(fragment) {
+      for (const span of fragment.querySelectorAll('span[data-font-weight-cycle]')) {
+        span.removeAttribute('data-font-weight-cycle');
+        span.style.removeProperty('font-weight');
+        if (!span.style.length) span.removeAttribute('style');
+        if (!span.attributes.length) span.replaceWith(...span.childNodes);
+      }
+    }
+    // Remember the latest editor selection so clicking a toolbar button does not lose the text range.
     document.addEventListener('selectionchange', () => {
       const range = guideRange();
-      if (range) lastTextRange = range.cloneRange();
-      else if (document.activeElement !== boldButton) lastTextRange = null;
+      if (range) {
+        lastTextRange = range.cloneRange();
+      } else if (document.activeElement !== boldButton) {
+        lastTextRange = null;
+      }
     });
-    function toggleBold(range) {
+    // Apply the next weight to the current selection or to text entered at the caret, then update the toolbar.
+    function cycleWeight(range) {
       if (!range) return;
       const field = editableAt(range.startContainer);
       if (!field || !field.contains(range.endContainer) || !field.getClientRects().length) return;
-      const saved = range.cloneRange();
-      field.focus({ preventScroll: true });
+      // Start at 700, unless the target is already bold, in which case start at 600.
+      if (fontWeightIndex < 0) {
+        const node = range.startContainer.nodeType === Node.ELEMENT_NODE
+          ? range.startContainer : range.startContainer.parentElement;
+        fontWeightIndex = Number(getComputedStyle(node).fontWeight) >= 700 ? 1 : 0;
+      } else {
+        fontWeightIndex = (fontWeightIndex + 1) % fontWeights.length;
+      }
+      const weight = fontWeights[fontWeightIndex];
       const selection = window.getSelection();
+      const saved = range.cloneRange();
+      if (saved.collapsed) {
+        const node = saved.startContainer.nodeType === Node.ELEMENT_NODE
+          ? saved.startContainer : saved.startContainer.parentElement;
+        const span = node.closest('span[data-font-weight-cycle]');
+        if (span && field.contains(span)) {
+          span.style.fontWeight = weight;
+        } else {
+          const marker = document.createElement('span');
+          marker.dataset.fontWeightCycle = '';
+          marker.style.fontWeight = weight;
+          marker.textContent = caretMarker;
+          saved.insertNode(marker);
+          saved.setStart(marker.firstChild, 1);
+          saved.collapse(true);
+        }
+      } else {
+        const start = saved.startContainer.nodeType === Node.ELEMENT_NODE
+          ? saved.startContainer : saved.startContainer.parentElement;
+        const end = saved.endContainer.nodeType === Node.ELEMENT_NODE
+          ? saved.endContainer : saved.endContainer.parentElement;
+        const activeSpan = start.closest('span[data-font-weight-cycle]');
+        if (activeSpan && activeSpan === end.closest('span[data-font-weight-cycle]') &&
+          saved.toString().replaceAll(caretMarker, '') === activeSpan.textContent.replaceAll(caretMarker, '')) {
+          activeSpan.style.fontWeight = weight;
+        } else {
+          const span = document.createElement('span');
+          span.dataset.fontWeightCycle = '';
+          span.style.fontWeight = weight;
+          const contents = saved.extractContents();
+          clearCycleWeights(contents);
+          span.append(contents);
+          saved.insertNode(span);
+          saved.selectNodeContents(span);
+        }
+      }
       selection.removeAllRanges();
       selection.addRange(saved);
-      document.execCommand('bold');
+      boldButton.querySelector('b').textContent = `Bold ${weight}`;
+      boldButton.title = `Font weight: ${weight} (Ctrl+B or ⌘B)`;
+      boldButton.setAttribute('aria-label', `Cycle font weight; current weight ${weight}`);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    // Prevent the mouse press from moving focus away and clearing the editor's current selection.
     boldButton.addEventListener('mousedown', event => event.preventDefault());
-    boldButton.addEventListener('click', () => toggleBold(guideRange() || lastTextRange));
+    // Cycle the weight for the live selection or, if the button took focus, the last editor selection.
+    boldButton.addEventListener('click', () => cycleWeight(guideRange() || lastTextRange));
+    // Intercept Ctrl/Command+B only, leaving all other keyboard shortcuts to the browser.
     sheets.addEventListener('keydown', event => {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
         event.key.toLowerCase() === 'b') {
         event.preventDefault();
-        toggleBold(guideRange());
+        cycleWeight(guideRange());
       }
     });
-    // Keep pasted material in the guide's own typeface, colors and sizing.
+    // Replace rich clipboard content with plain text so pasted material inherits the guide's own styling.
     sheets.addEventListener('paste', event => {
       if (!editableAt(event.target)) return;
       event.preventDefault();
       const text = event.clipboardData.getData('text/plain');
       if (text) document.execCommand('insertText', false, text);
     });
+    // Respond to edits by formatting ordinals, refreshing verse cues and service labels, and refitting the panel.
+    function handleInput(event) {
+      const field = event.target;
+      const panel = field.closest('.panel');
+      if (!event.isComposing) formatOrdinals(field);
+      if (field.matches('.verse-text')) colorVerse(field);
+      service.options[panels.indexOf(panel)].textContent =
+        $('.day', panel).innerText.replaceAll(caretMarker, '') || 'Untitled service';
+      dirty = true;
+      fit(panel);
+      report();
+    }
+    $('#sheets').addEventListener('input', handleInput);
 
-    $('#sheets').addEventListener('input', e => {
-      dirty = true; const panel = e.target.closest('.panel');
-      if (!e.isComposing) formatOrdinals(e.target);
-      if (e.target.matches('.verse-text')) colorVerse(e.target);
-      service.options[panels.indexOf(panel)].textContent = $('.day', panel).innerText || 'Untitled service';
-      fit(panel); report();
-    });
-    function changed() { dirty = true; syncControls(); fit(selected()); report(); }
-    for (const control of all('[data-ending]')) control.onchange = () => {
-      const section = all('.ending', selected())[Number(control.dataset.ending)];
-      for (const group of section.children) group.hidden = group.dataset.mode !== control.value;
-      changed();
-    };
+    // Mark a control-driven change as unsaved and refresh the selected panel's controls and layout.
+    function changed() {
+      dirty = true;
+      syncControls();
+      fit(selected());
+      report();
+    }
+    for (const control of all('[data-ending]')) {
+      // Show the chosen ending variant for this control and update the page's unsaved/layout state.
+      control.onchange = () => {
+        const index = Number(control.dataset.ending);
+        const section = all('.ending', selected())[index];
+        for (const group of section.children) group.hidden = group.dataset.mode !== control.value;
+        changed();
+      };
+    }
+    // Show only divider artwork matching the selected style and recalculate the chosen panel.
     $('#ornament').onchange = () => {
-      for (const img of all('.divider', selected())) img.hidden = img.dataset.style !== $('#ornament').value;
+      const style = $('#ornament').value;
+      for (const image of all('.divider', selected())) image.hidden = image.dataset.style !== style;
       changed();
     };
-    $('#add').onclick = () => { const edit = addVerse(selected()); changed(); edit.focus(); edit.scrollIntoView({ block: 'nearest' }); };
+    // Add a verse to the selected panel, mark it as an edit and focus its new verse text.
+    $('#add').onclick = () => {
+      const editor = addVerse(selected());
+      changed();
+      editor.focus();
+      editor.scrollIntoView({ block: 'nearest' });
+    };
+    // Confirm before removing the final verse and its paired sticheron from the selected panel.
     $('#remove').onclick = () => {
       if (confirm('Remove the last Aposticha verse and its sticheron from this service?')) {
         $('.verses', selected()).lastElementChild.remove(); changed();
       }
     };
+    // Create a downloadable copy of the current page, removing temporary caret markers from its saved text.
     $('#save').onclick = () => {
       const copy = document.documentElement.cloneNode(true);
-      const url = URL.createObjectURL(new Blob(['<!doctype html>\n', copy.outerHTML], { type: 'text/html;charset=utf-8' }));
-      const link = document.createElement('a'); link.href = url; link.download = 'Evening-service-guides.html'; link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000); dirty = false;
+      const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+      let textNode;
+      while ((textNode = walker.nextNode())) textNode.data = textNode.data.replaceAll(caretMarker, '');
+      for (const span of copy.querySelectorAll('span[data-font-weight-cycle]')) {
+        if (!span.children.length && !span.textContent) span.remove();
+      }
+      const html = new Blob(['<!doctype html>\n', copy.outerHTML], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(html);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Evening-service-guides.html';
+      link.click();
+      // Release the temporary object URL after the browser has had time to start the download.
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      dirty = false;
     };
-    // Reserve each ornament's aspect ratio in the markup and recheck after loading.
+    // Refit and report the panel after a divider image finishes loading and its dimensions are known.
     $('#sheets').addEventListener('load', event => {
       if (event.target.matches('img.divider')) {
         fit(event.target.closest('.panel'));
         report();
       }
     }, true);
-    $('#print').onclick = async () => { await document.fonts.ready; if (refresh()) window.print(); else alert(statusLine.textContent); };
+    // Wait for fonts, refit all text, and print only when every panel fits its frame.
+    $('#print').onclick = async () => {
+      await document.fonts.ready;
+      if (refresh()) window.print();
+      else alert(statusLine.textContent);
+    };
+    // Recheck the layout immediately before printing, when print-specific measurements are applied.
     window.addEventListener('beforeprint', refresh);
-    window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-    syncControls(); refresh(); document.fonts.ready.then(refresh);
+    // Warn the user before leaving if edits have not been saved to a downloadable copy.
+    window.addEventListener('beforeunload', event => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
+    syncControls();
+    refresh();
+    // Repeat the fit calculation once web fonts finish loading, since their metrics can change text overflow.
+    document.fonts.ready.then(refresh);
   </script>
 </body>
 
