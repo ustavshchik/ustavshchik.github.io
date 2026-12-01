@@ -110,7 +110,7 @@
       position: relative;
       padding: .27in .42in .35in;
       font-family: "Minion Pro", "Palatino", serif;
-      font-weight: 500;
+      font-weight: var(--frame-weight, 500);
       font-size: var(--body-size, 12pt);
       line-height: var(--leading, 1.22);
       color: black
@@ -176,7 +176,8 @@
     }
 
     .rubric {
-      color: #bb1016
+      color: #bb1016;
+      font-weight: 500
     }
 
     .divider {
@@ -254,6 +255,12 @@
   <div class="controls" aria-label="Service options">
     <button type="button" id="bold" title="Cycle font weight (400, 500, 600, 700; Ctrl+B or ⌘B)"
       aria-label="Cycle font weight" aria-keyshortcuts="Control+B Meta+B"><b>Bold</b></button>
+    <label>Frame weight <select id="frame-weight">
+        <option value="400">400</option>
+        <option value="500" selected>500</option>
+        <option value="600">600</option>
+        <option value="700">700</option>
+      </select></label>
     <label>Editing <select id="service"></select></label>
     <label>Lord, I Call <select data-ending="0">
         <option value="separate">Separate ending</option>
@@ -312,6 +319,7 @@
     const all = (selector, root = document) => [...root.querySelectorAll(selector)];
     const art = $('#art').content;
     const service = $('#service');
+    const frameWeight = $('#frame-weight');
     const statusLine = $('#status');
     // All measurements use the print layout, including while editing on screen.
     const limits = {
@@ -701,6 +709,13 @@
     }
     $('#sheets').addEventListener('input', handleInput);
 
+    // Apply the chosen base weight to every frame, refit all panels, and mark the page as unsaved.
+    frameWeight.onchange = () => {
+      document.documentElement.style.setProperty('--frame-weight', frameWeight.value);
+      dirty = true;
+      refresh();
+    };
+
     // Mark a control-driven change as unsaved and refresh the selected panel's controls and layout.
     function changed() {
       dirty = true;
@@ -776,6 +791,8 @@
       event.preventDefault();
       event.returnValue = '';
     });
+    // Initialize the menu from the rendered frame weight so saved copies reopen with the correct selection.
+    frameWeight.value = getComputedStyle($('.frame', panels[0])).fontWeight;
     syncControls();
     refresh();
     // Repeat the fit calculation once web fonts finish loading, since their metrics can change text overflow.
